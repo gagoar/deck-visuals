@@ -13,10 +13,14 @@ and again: the wrong font, too much text, too much ornament, text that runs off 
 
 Usage:
   python3 lint_deck.py <deck.html> [--profile profile.json] [--sizes 1920x1080,1366x768]
-                       [--slide-selector .slide] [--stage-selector "#stage,.stage"]
-                       [--chrome <path>]
+                       [--reference <url-or-file>] [--slide-selector .slide]
+                       [--stage-selector "#stage,.stage"] [--chrome <path>]
 
 Exit code: 1 if any check fails, 2 on a usage or Chrome error, else 0. Standard library only.
+
+With --reference, the script first measures the real brand page and derives profile keys from it:
+the fonts it uses, and a ban on pills, shadows, caps headlines and dot patterns when the page uses none.
+Keys in --profile override the derived ones. This replaces a by-eye comparison that an agent can skip.
 
 Profile (JSON, every key optional; the defaults suit any deck):
   fonts              list of allowed font families, first family of each element
@@ -39,6 +43,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 
 DEFAULTS = {
@@ -77,6 +82,21 @@ PROBE = r"""
     return Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
   }
   function px(v) { return parseFloat(v) || 0; }
+  var GENERIC = ["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace", "-apple-system", "blinkmacsystemfont"];
+  var availCache = {};
+  // A family is available when text set in it measures differently from the plain fallbacks.
+  function available(fam) {
+    if (GENERIC.indexOf(fam.toLowerCase()) >= 0) return true;
+    if (fam in availCache) return availCache[fam];
+    var ctx = document.createElement("canvas").getContext("2d"), sample = "mmmmmmmmmmlliWQ@#0123456789", ok = false;
+    ["monospace", "serif", "sans-serif"].forEach(function (base) {
+      ctx.font = "72px " + base; var w0 = ctx.measureText(sample).width;
+      ctx.font = '72px "' + fam + '", ' + base; var w1 = ctx.measureText(sample).width;
+      if (Math.abs(w0 - w1) > 0.5) ok = true;
+    });
+    availCache[fam] = ok; return ok;
+  }
+  function letters(s) { return s.replace(/[^A-Za-z\u00C0-\u024F]/g, ""); }
   function textRect(el) {
     var range = document.createRange();
     range.selectNodeContents(el);
@@ -92,7 +112,7 @@ PROBE = r"""
   }
   function measure(slide, scale, stage) {
     var all = Array.prototype.slice.call(slide.querySelectorAll("*")).filter(visible);
-    var fams = {}, minPx = 1e9, minEl = "", shadowed = 0, pills = 0, boxes = 0, caps = [], dots = 0;
+    var missing = {}, fams = {}, minPx = 1e9, minEl = "", shadowed = 0, pills = 0, boxes = 0, caps = [], dots = 0;
     var textEls = [], overflow = [];
     var sr = stage.getBoundingClientRect();
     all.forEach(function (el) {
@@ -101,12 +121,17 @@ PROBE = r"""
       if (hasOwnText(el)) {
         var fam = first(s.fontFamily);
         fams[fam] = (fams[fam] || 0) + 1;
-        var size = px(s.fontSize);
+        if (!available(fam)) missing[fam] = true;
+        var ratio = (r.width / (el.offsetWidth || r.width)) / scale;
+        var size = px(s.fontSize) * (ratio > 0 && isFinite(ratio) ? ratio : 1);
         if (size < minPx) { minPx = size; minEl = (el.className && el.className.toString()) || el.tagName; }
-        if (s.textTransform === "uppercase" && size > CFG.max_caps_px && CFG.max_caps_px > 0) caps.push(el.textContent.trim().slice(0, 40));
+        var own = Array.prototype.map.call(el.childNodes, function (n) { return n.nodeType === 3 ? n.textContent : ""; }).join(" ").trim();
+        var typedCaps = letters(own).length >= 6 && own === own.toUpperCase() && own !== own.toLowerCase();
+        if ((s.textTransform === "uppercase" || typedCaps) && size > CFG.max_caps_px && CFG.max_caps_px > 0) caps.push(own.slice(0, 40));
         textEls.push({ el: el, r: textRect(el) });
       }
-      if (s.boxShadow && s.boxShadow !== "none" && el.tagName !== "BUTTON" && el.tagName !== "svg" && el.tagName !== "SVG") shadowed++;
+      var hasShadow = (s.boxShadow && s.boxShadow !== "none") || (s.textShadow && s.textShadow !== "none") || /drop-shadow/.test(s.filter || "");
+      if (hasShadow && el.tagName !== "BUTTON" && el.tagName !== "svg" && el.tagName !== "SVG") shadowed++;
       var bg = s.backgroundColor, filled = bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
       var bordered = px(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" && s.borderTopColor !== "rgba(0, 0, 0, 0)";
       var radius = px(s.borderTopLeftRadius);
@@ -137,7 +162,7 @@ PROBE = r"""
     Array.prototype.forEach.call(slide.querySelectorAll("figure, [data-chart]"), function (f) {
       if (f.querySelector("svg, .hb, canvas") && !f.querySelector("table")) twins.push((f.getAttribute("aria-label") || f.className || f.tagName).toString().slice(0, 30));
     });
-    return { words: words(slide), fonts: fams, minPx: minPx === 1e9 ? 0 : minPx, minEl: minEl, shadowed: shadowed, pills: pills, boxes: boxes, caps: caps, dots: dots, overflow: overflow, overlaps: overlaps, noTwin: twins };
+    return { words: words(slide), fonts: fams, missing: Object.keys(missing), textEls: textEls.length, minPx: minPx === 1e9 ? 0 : minPx, minEl: minEl, shadowed: shadowed, pills: pills, boxes: boxes, caps: caps, dots: dots, overflow: overflow, overlaps: overlaps, noTwin: twins };
   }
   function run() {
     var slides = Array.prototype.slice.call(document.querySelectorAll(CFG.slideSelector));
@@ -188,12 +213,46 @@ def run_chrome(chrome, deck_html, size, tmp):
     return json.loads(text)["slides"]
 
 
+def load_reference(source):
+    """Return the HTML of the reference page, with a <base> so its fonts and styles load."""
+    if re.match(r"https?://", source):
+        request = urllib.request.Request(source, headers={"User-Agent": "deck-visuals-lint"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            html = response.read().decode("utf-8", "replace")
+        base = f'<base href="{source}">'
+        return re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + base, html, count=1, flags=re.I) if re.search(r"<head", html, re.I) else base + html
+    return Path(source).read_text(encoding="utf-8")
+
+
+def derive_profile(chrome, source, tmp):
+    """Measure the reference page and turn what it does, and never does, into profile keys."""
+    cfg = {"slideSelector": "body", "stageSelector": "body", "stageW": 1440, "stageH": 900, "max_caps_px": 20}
+    html = load_reference(source)
+    probe = PROBE.replace("__CFG__", json.dumps(cfg))
+    page = html.replace("</body>", probe + "</body>", 1) if "</body>" in html else html + probe
+    page_stats = run_chrome(chrome, page, (1440, 900), tmp)[0]
+    total = sum(page_stats["fonts"].values()) or 1
+    families = [f for f, n in sorted(page_stats["fonts"].items(), key=lambda kv: -kv[1]) if n / total >= 0.05]
+    derived = {"fonts": families}
+    if page_stats["pills"] == 0:
+        derived["max_pills"] = 0
+    if page_stats["shadowed"] == 0:
+        derived["max_shadowed"] = 0
+    if not page_stats["caps"]:
+        derived["max_caps_px"] = 20
+    if page_stats["dots"] == 0:
+        derived["forbid_dot_grid"] = True
+    return derived
+
+
 def judge(slide, profile, size_label, first_size):
     """Return a list of failure strings for one slide at one size."""
     fails = []
     allowed = [f.lower() for f in profile["fonts"]]
     families = sorted(slide["fonts"])
     if first_size:
+        if slide.get("missing"):
+            fails.append(f"font: {', '.join(slide['missing'])} is set but not loaded, so the text shows in a fallback")
         if allowed:
             bad = [f for f in families if f.lower() not in allowed]
             if bad:
@@ -202,8 +261,8 @@ def judge(slide, profile, size_label, first_size):
             fails.append(f"font: {len(families)} families ({', '.join(families)}), the limit is {profile['max_font_families']}")
         if slide["words"] > profile["max_words"]:
             fails.append(f"words: {slide['words']} visible words, the limit is {profile['max_words']}")
-        if 0 < slide["minPx"] < profile["min_font_px"]:
-            fails.append(f"text size: {slide['minPx']:g}px on '{slide['minEl']}', the floor is {profile['min_font_px']}px")
+        if 0 < slide["minPx"] < profile["min_font_px"] - 0.5:
+            fails.append(f"text size: {slide['minPx']:.1f}px on '{slide['minEl']}', the floor is {profile['min_font_px']}px")
         if slide["shadowed"] > profile["max_shadowed"]:
             fails.append(f"shadows: {slide['shadowed']} elements have a box shadow, the limit is {profile['max_shadowed']}")
         if slide["pills"] > profile["max_pills"]:
@@ -231,16 +290,26 @@ def main():
     parser.add_argument("--slide-selector", default=".slide")
     parser.add_argument("--stage-selector", default="#stage,.stage")
     parser.add_argument("--chrome")
+    parser.add_argument("--reference", help="URL or file of the real brand page. Its fonts and the ornament it never uses become profile keys.")
     args = parser.parse_args()
 
-    profile = dict(DEFAULTS)
-    if args.profile:
-        profile.update(json.loads(Path(args.profile).read_text(encoding="utf-8")))
-    stage_w, stage_h = (int(n) for n in profile["stage"].lower().split("x"))
     chrome = find_chrome(args.chrome)
     if not chrome:
         print("lint_deck: Chrome or Chromium not found. Pass --chrome <path>.", file=sys.stderr)
         return 2
+    profile = dict(DEFAULTS)
+    if args.reference:
+        try:
+            with tempfile.TemporaryDirectory() as ref_tmp:
+                derived = derive_profile(chrome, args.reference, ref_tmp)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired, json.JSONDecodeError) as err:
+            print(f"lint_deck: could not read the reference ({err}).", file=sys.stderr)
+            return 2
+        print(f"derived from the reference: {json.dumps(derived)}")
+        profile.update(derived)
+    if args.profile:
+        profile.update(json.loads(Path(args.profile).read_text(encoding="utf-8")))
+    stage_w, stage_h = (int(n) for n in profile["stage"].lower().split("x"))
     sizes = [tuple(int(n) for n in s.lower().split("x")) for s in args.sizes.split(",")]
 
     cfg = {

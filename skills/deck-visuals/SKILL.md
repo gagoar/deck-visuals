@@ -8,7 +8,9 @@ description: >
   number, add a diagram, inject an icon, or add a GIF/levity slide. Trigger phrases:
   "add visuals to my deck", "make this slide impactful", "chart this", "add a
   gif/levity slide", "inject a diagram", "this slide needs an icon", "visualize this
-  data in the deck".
+  data in the deck". Also use when a new deck, report or presentation is built for a
+  real company, product or team ("make a deck for my team", "progress report for the
+  company"): then it runs the brand intake first and the look lint last.
 
   It also owns onboarding — a one-off, out-of-band flow that rebuilds the presenter's
   pop-culture profile by swipe. Trigger phrases: "onboard me", "set up / update my
@@ -21,8 +23,10 @@ description: >
   already on the page. It leans on the built-in `dataviz` skill for chart rules and
   on `iceberg` for copy — it does not re-implement either.
 
-  Do not use this skill to build a deck from scratch, write slide copy, or design
-  the stage/theme CSS — that is `frontend-slides` and `iceberg`.
+  This skill never emits the deck's shell, stage or theme CSS, and does not write slide
+  copy: that is `frontend-slides` (or a brand pack's template) and `iceberg`. For a new
+  deck it still gates that work: brand intake before design, `lint_deck.py` before the
+  user sees anything.
 ---
 
 # deck-visuals
@@ -51,12 +55,14 @@ the refreshed profile. Full flow: `references/onboarding.md`.
 0b. **Brand intake.** Before any copy or visual, run `references/brand-intake.md`. Load a brand
    pack if the user gives one (`references/brand-pack.md`). Otherwise read the real brand surface
    (the website the audience knows, not the internal app), write the brand sheet with a source for
-   each line, and write a profile for the lint. Never design from a color list alone.
+   each line. Never design from a color list alone. With no pack, there is no profile file to
+   write by hand: step 7 derives one from the real brand page (`--reference`).
 1. **Copy.** Draft slide text. Run `iceberg` on the prose only, never on the
    finished `.html` file — `iceberg` reads markup as prose and will corrupt SVG or
    `<img>` tags.
-2. **Render (existing).** Open or generate the deck with `frontend-slides`. Do not
-   touch this output directly; only inject into it.
+2. **Render (existing).** Open or generate the deck with `frontend-slides`, or fill the
+   brand pack's template when the pack has one. This skill never emits the shell, stage or
+   theme CSS itself; it only injects visuals into this output and then gates the result.
 3. **Chart injection.** For each number that earns a chart, read
    `references/charts.md`. It points to the built-in `dataviz` skill for form,
    marks, interaction, and color. Build an inline-SVG chart plus a table-view twin.
@@ -81,9 +87,11 @@ the refreshed profile. Full flow: `references/onboarding.md`.
    `assets/fragments/levity-slide.html`. Let the human pick among the 2-3 candidates
    per slot either in chat or via the visual levity picker
    (`assets/onboarding/dv-onboard --form levity`) — see `references/levity.md`.
-7. **Review gate.** Freeze the content, then run `assets/scripts/lint_deck.py` on the deck with the
-   profile (`references/review-gate.md`). Fix every failure, do the side-by-side with the reference
-   screenshot, and only then show the user. A script judges the look, not the author.
+7. **Review gate.** Freeze the content, then run `assets/scripts/lint_deck.py <deck> --reference
+   <brand page URL or file>` (add `--profile` when a pack has one; its keys win). The script measures
+   the real page, derives the fonts and bans from it, and checks every slide at two sizes
+   (`references/review-gate.md`). Fix every failure and only then show the user. A script judges the
+   look, not the author. Exit code 2 means it could not run: say so, never claim a pass.
 The skill stops once the visuals are injected and the review gate passes. It does not publish or deliver the deck.
 
 ## Hard rules

@@ -32,19 +32,22 @@ Write a short sheet before any design. Each line names its source (a file, a com
 
 Never ask the user to name colors. Ask them to point at a page.
 
-## Side by side
+## Compare with the real page, by script
 
-Before anything is shown to the user, render slide 1 next to a screenshot of the reference page and
-answer each question with yes or no:
+Do not compare by eye. Run the lint with the reference page and let it measure:
+
+```bash
+python3 assets/scripts/lint_deck.py deck.html --reference https://the-brand-site.example
+```
+
+It opens the reference page, reads the fonts it really renders, and notes what the page never uses
+(pills, shadows, all-caps headlines, dot patterns). Those become the limits for every slide.
+A pack's `profile.json` (`--profile`) overrides the derived keys. See `references/review-gate.md`.
+
+After it passes, still answer these four questions yourself, once, against a screenshot of the
+reference page. They cover what a script cannot: the feel.
 
 1. Same typeface family and case?
 2. Same surface treatment (boxes, shadows, patterns, glow)?
 3. Same density (words per block)?
 4. Same color roles, with the marker color rare?
-
-Any "no" is fixed first. The answers go into the hand-off note.
-
-## Then lint
-
-Write the profile (`references/brand-pack.md` shows the format) from the brand sheet and run
-`assets/scripts/lint_deck.py`. See `references/review-gate.md`.
