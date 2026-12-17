@@ -36,6 +36,7 @@ EVADERS = {
     "typed-caps": ('<h1 style="font-size:64px;margin:80px;font-family:monospace">A LOUD SLIDE IN CAPS</h1>', "caps:"),
     "text-shadow": ('<h1 style="font-size:64px;margin:80px;font-family:monospace;text-shadow:0 8px 20px #0008">Glow</h1>', "shadows:"),
     "drop-shadow": ('<div style="margin:80px;width:600px;font-family:monospace;filter:drop-shadow(0 10px 20px #0006);background:#fff;font-size:24px">card</div>', "shadows:"),
+    "square-cards": ("".join('<div style="margin:20px 80px;padding:20px;width:500px;font-family:monospace;font-size:24px;background:#eef;border:1px solid #99c">card</div>' for _ in range(9)), "boxes:"),
     "scaled-down": ('<p style="font-size:24px;margin:80px;font-family:monospace;transform:scale(.4);transform-origin:0 0">tiny</p>', "text size:"),
 }
 

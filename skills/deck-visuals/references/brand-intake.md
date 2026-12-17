@@ -34,7 +34,8 @@ Never ask the user to name colors. Ask them to point at a page.
 
 ## Compare with the real page, by script
 
-Do not compare by eye. Run the lint with the reference page and let it measure:
+This is the last step of the pipeline (SKILL.md step 7), after the deck exists and its content is frozen. Do
+not compare by eye. Run the lint with the reference page and let it measure:
 
 ```bash
 python3 assets/scripts/lint_deck.py deck.html --reference https://the-brand-site.example
@@ -44,8 +45,9 @@ It opens the reference page, reads the fonts it really renders, and notes what t
 (pills, shadows, all-caps headlines, dot patterns). Those become the limits for every slide.
 A pack's `profile.json` (`--profile`) overrides the derived keys. See `references/review-gate.md`.
 
-After it passes, still answer these four questions yourself, once, against a screenshot of the
-reference page. They cover what a script cannot: the feel.
+After it passes, answer these four questions once, against a screenshot of the reference page, and write
+the four answers in your hand-off message to the user. They cover what a script cannot: the feel. A hand-off
+without the four answers is incomplete.
 
 1. Same typeface family and case?
 2. Same surface treatment (boxes, shadows, patterns, glow)?

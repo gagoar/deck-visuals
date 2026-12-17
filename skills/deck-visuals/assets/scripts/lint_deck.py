@@ -29,7 +29,7 @@ Profile (JSON, every key optional; the defaults suit any deck):
   max_words          most visible words on one slide (default 90)
   max_shadowed       most elements with a box shadow on one slide (default 2)
   max_pills          most pill shapes (fully rounded, filled, with text) per slide (default 3)
-  max_boxes          most filled or bordered rounded boxes per slide (default 6)
+  max_boxes          most filled, gradient, outlined or boxed panels per slide (default 6)
   forbid_dot_grid    fail on a repeating dot or line pattern (default false)
   max_caps_px        text above this size must not be all caps (default 0: off)
   require_table_twin every chart figure needs a table (default true)
@@ -96,6 +96,16 @@ PROBE = r"""
     });
     availCache[fam] = ok; return ok;
   }
+  // A panel is a container the eye reads as a card: filled (colour or gradient), outlined, or
+  // bordered on two or more sides. A single hairline on one side is a rule, not a card.
+  function isPanel(s, filled, w, h, stage, el) {
+    if (w <= 120 || h <= 40 || el.tagName === "BUTTON" || /^(TABLE|THEAD|TBODY|TR|TD|TH|SECTION)$/.test(el.tagName)) return false;
+    if (w * h > CFG.stageW * CFG.stageH * 0.6) return false;
+    var sides = ["Top", "Right", "Bottom", "Left"].filter(function (d) { return px(s["border" + d + "Width"]) > 0 && s["border" + d + "Style"] !== "none" && s["border" + d + "Color"] !== "rgba(0, 0, 0, 0)"; }).length;
+    var gradient = /gradient/.test(s.backgroundImage) && !/repeating/.test(s.backgroundImage);
+    var outlined = px(s.outlineWidth) > 0 && s.outlineStyle !== "none";
+    return filled || gradient || outlined || sides >= 2;
+  }
   function letters(s) { return s.replace(/[^A-Za-z\u00C0-\u024F]/g, ""); }
   function textRect(el) {
     var range = document.createRange();
@@ -137,7 +147,7 @@ PROBE = r"""
       var radius = px(s.borderTopLeftRadius);
       var isPill = radius >= Math.min(w, h) / 2 - 1 && h < 64 && w > h && (filled || bordered) && hasOwnText(el);
       if (isPill) pills++;
-      else if (radius >= 6 && (filled || bordered) && w > 120 && h > 40 && el.tagName !== "BUTTON") boxes++;
+      else if (isPanel(s, filled, w, h, stage, el)) boxes++;
       if (/gradient/.test(s.backgroundImage) && s.backgroundSize && s.backgroundSize !== "auto" && /repeating|radial/.test(s.backgroundImage) && px(s.backgroundSize) > 0 && px(s.backgroundSize) < 80) dots++;
       if (/repeating-(linear|radial)-gradient/.test(s.backgroundImage) && el.className.toString().indexOf("miss") < 0 && w > 300 && h > 300) dots++;
       if ((r.right - sr.left) / scale > CFG.stageW + 2 || (r.bottom - sr.top) / scale > CFG.stageH + 2 || (r.left - sr.left) / scale < -2 || (r.top - sr.top) / scale < -2) {
@@ -268,7 +278,7 @@ def judge(slide, profile, size_label, first_size):
         if slide["pills"] > profile["max_pills"]:
             fails.append(f"pills: {slide['pills']} pill shapes, the limit is {profile['max_pills']}")
         if slide["boxes"] > profile["max_boxes"]:
-            fails.append(f"boxes: {slide['boxes']} filled or bordered rounded boxes, the limit is {profile['max_boxes']}")
+            fails.append(f"boxes: {slide['boxes']} filled, gradient, outlined or boxed panels, the limit is {profile['max_boxes']}")
         if profile["forbid_dot_grid"] and slide["dots"]:
             fails.append("pattern: a repeating dot or line pattern is on the slide")
         if slide["caps"]:

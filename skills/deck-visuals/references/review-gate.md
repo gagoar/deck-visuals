@@ -25,7 +25,9 @@ in turn, and reads the computed styles. It fails on:
 - a chart with no table twin
 
 Each failure names the slide. Exit code 1 means fix and run again. Exit code 2 means the tool could not
-run (no Chrome, or the slide selector matched nothing): say so, never claim a pass.
+run. Then: pass `--chrome <path>` if Chrome is installed elsewhere, fix `--slide-selector` or
+`--stage-selector` if no slide matched, or check the reference URL if it could not be read. If it still
+cannot run, tell the user the lint did not run, hand the deck over as unchecked, and never claim a pass.
 
 Use `--slide-selector` and `--stage-selector` when the deck does not use `.slide` and `#stage`.
 

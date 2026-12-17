@@ -132,6 +132,9 @@ if its SHA-256 matches the committed `SHA256SUMS`; it then caches it, so later r
 instant and work offline. If the download fails and Go is installed, it builds from the
 committed source instead.
 
+`assets/scripts/lint_deck.py` is the exception. It is a standard-library Python script with no binary, so
+run it directly: `python3 assets/scripts/lint_deck.py …`. It needs Chrome or Chromium on the machine.
+
 If a wrapper exits with `no verified binary and no Go toolchain`, or with
 `checksum mismatch`, stop and tell the user: they need network access to GitHub, or Go
 installed, and a checksum mismatch means the release asset was altered, so do not work
