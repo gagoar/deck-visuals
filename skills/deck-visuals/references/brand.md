@@ -8,6 +8,9 @@ are not invented. Every other theme in `assets/palette-presets.md` carries the
 same token shape at coordinated, re-derived values (see below) — it is not a
 single hardcoded hex list.
 
+The house theme below is only the default for a deck with no brand of its own. A deck for a
+real company or product starts from `references/brand-intake.md` and its brand pack instead.
+
 ## Theme tokens (house — the default; see "Two layers" below for other themes)
 
 | Token | Value | Use |

@@ -48,6 +48,10 @@ the refreshed profile. Full flow: `references/onboarding.md`.
    `palette`) plus per-slide `claim` / `beat` / `story-role` / `audience` /
    `visual-intent`. Every step below reads this map; the `visual through-line` is the
    subject idiom every visual renders in. Never ask the user to name colors.
+0b. **Brand intake.** Before any copy or visual, run `references/brand-intake.md`. Load a brand
+   pack if the user gives one (`references/brand-pack.md`). Otherwise read the real brand surface
+   (the website the audience knows, not the internal app), write the brand sheet with a source for
+   each line, and write a profile for the lint. Never design from a color list alone.
 1. **Copy.** Draft slide text. Run `iceberg` on the prose only, never on the
    finished `.html` file — `iceberg` reads markup as prose and will corrupt SVG or
    `<img>` tags.
@@ -77,7 +81,10 @@ the refreshed profile. Full flow: `references/onboarding.md`.
    `assets/fragments/levity-slide.html`. Let the human pick among the 2-3 candidates
    per slot either in chat or via the visual levity picker
    (`assets/onboarding/dv-onboard --form levity`) — see `references/levity.md`.
-The skill stops once the visuals are injected. It does not publish or deliver the deck.
+7. **Review gate.** Freeze the content, then run `assets/scripts/lint_deck.py` on the deck with the
+   profile (`references/review-gate.md`). Fix every failure, do the side-by-side with the reference
+   screenshot, and only then show the user. A script judges the look, not the author.
+The skill stops once the visuals are injected and the review gate passes. It does not publish or deliver the deck.
 
 ## Hard rules
 
@@ -101,6 +108,8 @@ The skill stops once the visuals are injected. It does not publish or deliver th
   `--dv-surface`/`--dv-panel`/`--dv-border`/`--dv-accent` custom properties (with
   the house values as fallback) over hardcoded hex.
 - Never run `iceberg:edit` on a rendered `.html` deck.
+- No design before a brand sheet. When a brand pack has a template, fill its archetypes and do not
+  invent layouts. Never show a deck to the user before the lint passes at both sizes.
 - The picker pages (`assets/onboarding/picker.html` and `levity-picker.html`,
   compiled into the local binary) are the full HTML pages this skill owns — local
   tools, never deck artifacts, never injected or delivered. The "fragments only" rule
@@ -143,3 +152,6 @@ output because a binary is unavailable.
 | Icon set | `assets/icons/` |
 | Injectable fragments | `assets/fragments/` |
 | Verify a GIF/media URL resolves | `assets/tools/dv-tools check-media-url` |
+| Look at the real brand before designing; the side-by-side check | `references/brand-intake.md` |
+| What a team provides (profile, sheet, template, references) | `references/brand-pack.md` |
+| Mechanical look check of a finished deck | `references/review-gate.md`, `assets/scripts/lint_deck.py` |

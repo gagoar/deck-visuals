@@ -1,0 +1,278 @@
+#!/usr/bin/env python3
+"""
+lint_deck.py — a mechanical look check for an HTML deck.
+
+Why it exists: an agent that designs a deck and then judges it by eye repeats its own
+taste. This script judges a deck by numbers instead. It opens the deck in headless
+Chrome, shows each slide in turn, and reads the computed styles. It fails on things a
+brand profile forbids (a wrong typeface, shadows, pills, a dot grid, caps headlines),
+on too many words or boxes, on text below a size floor, and on overflow or overlap.
+
+It does not judge taste. It catches the mistakes that a person has to point out again
+and again: the wrong font, too much text, too much ornament, text that runs off the page.
+
+Usage:
+  python3 lint_deck.py <deck.html> [--profile profile.json] [--sizes 1920x1080,1366x768]
+                       [--slide-selector .slide] [--stage-selector "#stage,.stage"]
+                       [--chrome <path>]
+
+Exit code: 1 if any check fails, 2 on a usage or Chrome error, else 0. Standard library only.
+
+Profile (JSON, every key optional; the defaults suit any deck):
+  fonts              list of allowed font families, first family of each element
+  max_font_families  how many families may appear when `fonts` is empty (default 2)
+  min_font_px        smallest text size on the stage (default 14)
+  max_words          most visible words on one slide (default 90)
+  max_shadowed       most elements with a box shadow on one slide (default 2)
+  max_pills          most pill shapes (fully rounded, filled, with text) per slide (default 3)
+  max_boxes          most filled or bordered rounded boxes per slide (default 6)
+  forbid_dot_grid    fail on a repeating dot or line pattern (default false)
+  max_caps_px        text above this size must not be all caps (default 0: off)
+  require_table_twin every chart figure needs a table (default true)
+  stage              "WxH" of the fixed stage (default 1920x1080)
+"""
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+DEFAULTS = {
+    "fonts": [],
+    "max_font_families": 2,
+    "min_font_px": 14,
+    "max_words": 90,
+    "max_shadowed": 2,
+    "max_pills": 3,
+    "max_boxes": 6,
+    "forbid_dot_grid": False,
+    "max_caps_px": 0,
+    "require_table_twin": True,
+    "stage": "1920x1080",
+}
+
+CHROME_CANDIDATES = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+    "chrome",
+]
+
+# Runs inside the page. It shows one slide at a time and measures it.
+PROBE = r"""
+<style id="dv-lint-style">*{animation:none!important;transition:none!important}</style>
+<script id="dv-lint-script">
+(function () {
+  var CFG = __CFG__;
+  function stageEl() { return document.querySelector(CFG.stageSelector) || document.body; }
+  function words(el) { return (el.innerText || "").split(/\s+/).filter(Boolean).length; }
+  function first(f) { return f.split(",")[0].replace(/["']/g, "").trim(); }
+  function hasOwnText(el) {
+    return Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+  }
+  function px(v) { return parseFloat(v) || 0; }
+  function textRect(el) {
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var rects = Array.prototype.filter.call(range.getClientRects(), function (q) { return q.width > 0 && q.height > 0; });
+    if (!rects.length) return el.getBoundingClientRect();
+    var l = Math.min.apply(null, rects.map(function (q) { return q.left; })), t = Math.min.apply(null, rects.map(function (q) { return q.top; }));
+    var rr = Math.max.apply(null, rects.map(function (q) { return q.right; })), bb = Math.max.apply(null, rects.map(function (q) { return q.bottom; }));
+    return { left: l, top: t, right: rr, bottom: bb, width: rr - l, height: bb - t };
+  }
+  function visible(el) {
+    var r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+  }
+  function measure(slide, scale, stage) {
+    var all = Array.prototype.slice.call(slide.querySelectorAll("*")).filter(visible);
+    var fams = {}, minPx = 1e9, minEl = "", shadowed = 0, pills = 0, boxes = 0, caps = [], dots = 0;
+    var textEls = [], overflow = [];
+    var sr = stage.getBoundingClientRect();
+    all.forEach(function (el) {
+      var s = getComputedStyle(el), r = el.getBoundingClientRect();
+      var w = r.width / scale, h = r.height / scale;
+      if (hasOwnText(el)) {
+        var fam = first(s.fontFamily);
+        fams[fam] = (fams[fam] || 0) + 1;
+        var size = px(s.fontSize);
+        if (size < minPx) { minPx = size; minEl = (el.className && el.className.toString()) || el.tagName; }
+        if (s.textTransform === "uppercase" && size > CFG.max_caps_px && CFG.max_caps_px > 0) caps.push(el.textContent.trim().slice(0, 40));
+        textEls.push({ el: el, r: textRect(el) });
+      }
+      if (s.boxShadow && s.boxShadow !== "none" && el.tagName !== "BUTTON" && el.tagName !== "svg" && el.tagName !== "SVG") shadowed++;
+      var bg = s.backgroundColor, filled = bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent";
+      var bordered = px(s.borderTopWidth) > 0 && s.borderTopStyle !== "none" && s.borderTopColor !== "rgba(0, 0, 0, 0)";
+      var radius = px(s.borderTopLeftRadius);
+      var isPill = radius >= Math.min(w, h) / 2 - 1 && h < 64 && w > h && (filled || bordered) && hasOwnText(el);
+      if (isPill) pills++;
+      else if (radius >= 6 && (filled || bordered) && w > 120 && h > 40 && el.tagName !== "BUTTON") boxes++;
+      if (/gradient/.test(s.backgroundImage) && s.backgroundSize && s.backgroundSize !== "auto" && /repeating|radial/.test(s.backgroundImage) && px(s.backgroundSize) > 0 && px(s.backgroundSize) < 80) dots++;
+      if (/repeating-(linear|radial)-gradient/.test(s.backgroundImage) && el.className.toString().indexOf("miss") < 0 && w > 300 && h > 300) dots++;
+      if ((r.right - sr.left) / scale > CFG.stageW + 2 || (r.bottom - sr.top) / scale > CFG.stageH + 2 || (r.left - sr.left) / scale < -2 || (r.top - sr.top) / scale < -2) {
+        if (hasOwnText(el)) overflow.push("off the stage: " + el.textContent.trim().slice(0, 40));
+      }
+      if (hasOwnText(el) && (el.scrollWidth > el.clientWidth + 2) && ["hidden", "clip"].indexOf(s.overflowX) >= 0) overflow.push("clipped: " + el.textContent.trim().slice(0, 40));
+    });
+    var overlaps = [];
+    for (var i = 0; i < textEls.length; i++) {
+      for (var j = i + 1; j < textEls.length; j++) {
+        var a = textEls[i], b = textEls[j];
+        if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        var x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+        var y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (x > 2 && y > 2) {
+          var small = Math.min(a.r.width * a.r.height, b.r.width * b.r.height);
+          if (x * y / small > 0.15) overlaps.push(a.el.textContent.trim().slice(0, 24) + " / " + b.el.textContent.trim().slice(0, 24));
+        }
+      }
+    }
+    var twins = [];
+    Array.prototype.forEach.call(slide.querySelectorAll("figure, [data-chart]"), function (f) {
+      if (f.querySelector("svg, .hb, canvas") && !f.querySelector("table")) twins.push((f.getAttribute("aria-label") || f.className || f.tagName).toString().slice(0, 30));
+    });
+    return { words: words(slide), fonts: fams, minPx: minPx === 1e9 ? 0 : minPx, minEl: minEl, shadowed: shadowed, pills: pills, boxes: boxes, caps: caps, dots: dots, overflow: overflow, overlaps: overlaps, noTwin: twins };
+  }
+  function run() {
+    var slides = Array.prototype.slice.call(document.querySelectorAll(CFG.slideSelector));
+    var stage = stageEl();
+    var scale = stage.getBoundingClientRect().width / (stage.offsetWidth || CFG.stageW) || 1;
+    var out = [];
+    slides.forEach(function (s) {
+      slides.forEach(function (o) { o.style.setProperty("display", o === s ? "block" : "none", "important"); });
+      var rv = s.querySelectorAll(".rv, [class*=reveal]");
+      Array.prototype.forEach.call(rv, function (e) { e.style.setProperty("opacity", "1", "important"); e.style.setProperty("transform", "none", "important"); });
+      out.push(measure(s, scale, stage));
+    });
+    var pre = document.createElement("pre");
+    pre.id = "dv-lint-result";
+    pre.textContent = JSON.stringify({ slides: out });
+    document.body.appendChild(pre);
+  }
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { setTimeout(run, 300); });
+})();
+</script>
+"""
+
+
+def find_chrome(explicit):
+    if explicit:
+        return explicit
+    for cand in CHROME_CANDIDATES:
+        found = shutil.which(cand) or (cand if Path(cand).exists() else None)
+        if found:
+            return found
+    return None
+
+
+def run_chrome(chrome, deck_html, size, tmp):
+    probe_path = Path(tmp) / "probe.html"
+    probe_path.write_text(deck_html, encoding="utf-8")
+    width, height = size
+    cmd = [
+        chrome, "--headless=old", "--disable-gpu", "--no-sandbox",
+        f"--window-size={width},{height}", "--virtual-time-budget=6000",
+        "--dump-dom", probe_path.as_uri(),
+    ]
+    done = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
+    match = re.search(r'<pre id="dv-lint-result">(.*?)</pre>', done.stdout, re.S)
+    if not match:
+        raise RuntimeError("Chrome returned no lint result (is the slide selector right?)")
+    text = match.group(1).replace("&quot;", '"').replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+    return json.loads(text)["slides"]
+
+
+def judge(slide, profile, size_label, first_size):
+    """Return a list of failure strings for one slide at one size."""
+    fails = []
+    allowed = [f.lower() for f in profile["fonts"]]
+    families = sorted(slide["fonts"])
+    if first_size:
+        if allowed:
+            bad = [f for f in families if f.lower() not in allowed]
+            if bad:
+                fails.append(f"font: {', '.join(bad)} is not in the profile ({', '.join(profile['fonts'])})")
+        elif len(families) > profile["max_font_families"]:
+            fails.append(f"font: {len(families)} families ({', '.join(families)}), the limit is {profile['max_font_families']}")
+        if slide["words"] > profile["max_words"]:
+            fails.append(f"words: {slide['words']} visible words, the limit is {profile['max_words']}")
+        if 0 < slide["minPx"] < profile["min_font_px"]:
+            fails.append(f"text size: {slide['minPx']:g}px on '{slide['minEl']}', the floor is {profile['min_font_px']}px")
+        if slide["shadowed"] > profile["max_shadowed"]:
+            fails.append(f"shadows: {slide['shadowed']} elements have a box shadow, the limit is {profile['max_shadowed']}")
+        if slide["pills"] > profile["max_pills"]:
+            fails.append(f"pills: {slide['pills']} pill shapes, the limit is {profile['max_pills']}")
+        if slide["boxes"] > profile["max_boxes"]:
+            fails.append(f"boxes: {slide['boxes']} filled or bordered rounded boxes, the limit is {profile['max_boxes']}")
+        if profile["forbid_dot_grid"] and slide["dots"]:
+            fails.append("pattern: a repeating dot or line pattern is on the slide")
+        if slide["caps"]:
+            fails.append(f"caps: all-caps text above {profile['max_caps_px']}px ({'; '.join(slide['caps'][:3])})")
+        if profile["require_table_twin"] and slide["noTwin"]:
+            fails.append(f"chart: no table twin for {', '.join(slide['noTwin'])}")
+    for item in slide["overflow"]:
+        fails.append(f"overflow at {size_label}: {item}")
+    for item in slide["overlaps"][:3]:
+        fails.append(f"overlap at {size_label}: {item}")
+    return fails
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Mechanical look check for an HTML deck.")
+    parser.add_argument("deck")
+    parser.add_argument("--profile")
+    parser.add_argument("--sizes", default="1920x1080,1366x768")
+    parser.add_argument("--slide-selector", default=".slide")
+    parser.add_argument("--stage-selector", default="#stage,.stage")
+    parser.add_argument("--chrome")
+    args = parser.parse_args()
+
+    profile = dict(DEFAULTS)
+    if args.profile:
+        profile.update(json.loads(Path(args.profile).read_text(encoding="utf-8")))
+    stage_w, stage_h = (int(n) for n in profile["stage"].lower().split("x"))
+    chrome = find_chrome(args.chrome)
+    if not chrome:
+        print("lint_deck: Chrome or Chromium not found. Pass --chrome <path>.", file=sys.stderr)
+        return 2
+    sizes = [tuple(int(n) for n in s.lower().split("x")) for s in args.sizes.split(",")]
+
+    cfg = {
+        "slideSelector": args.slide_selector, "stageSelector": args.stage_selector,
+        "stageW": stage_w, "stageH": stage_h, "max_caps_px": profile["max_caps_px"],
+    }
+    deck = Path(args.deck).read_text(encoding="utf-8")
+    probe = PROBE.replace("__CFG__", json.dumps(cfg))
+    injected = deck.replace("</body>", probe + "</body>", 1) if "</body>" in deck else deck + probe
+
+    failures = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        for index, size in enumerate(sizes):
+            label = f"{size[0]}x{size[1]}"
+            try:
+                slides = run_chrome(chrome, injected, size, tmp)
+            except (RuntimeError, subprocess.TimeoutExpired, json.JSONDecodeError) as err:
+                print(f"lint_deck: {err}", file=sys.stderr)
+                return 2
+            if not slides:
+                print("lint_deck: no slides found with the slide selector.", file=sys.stderr)
+                return 2
+            for number, slide in enumerate(slides, start=1):
+                for message in judge(slide, profile, label, index == 0):
+                    failures += 1
+                    print(f"slide {number}: FAIL {message}")
+    if failures:
+        print(f"{failures} failure(s)")
+        return 1
+    print(f"ok: {len(slides)} slides, {len(sizes)} sizes, no failures")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

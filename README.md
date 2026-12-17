@@ -80,6 +80,8 @@ skills/deck-visuals/
   SKILL.md                    orchestrator: pipeline + trigger phrases
   references/                 decision rules, per-flavor guidance
                               (incl. onboarding.md)
+                              brand-intake.md, brand-pack.md, review-gate.md:
+                              look at the real brand, then lint the deck
   assets/
     brand-palette.md          validated 8-slot categorical palette + ramps
     show-catalog.md           the ~50-title swipe catalog (onboarding)
@@ -93,6 +95,8 @@ skills/deck-visuals/
                               machine on first use, then runs it
       SHA256SUMS              pinned hashes of the released dv-tools binaries
       build.sh                reproducible cross-compile; rewrites SHA256SUMS
+    scripts/                  lint_deck.py: headless-Chrome look check of a deck
+                              against a brand profile (stdlib only), plus its tests
     icons/                    curated Lucide-style icon set
     fragments/                injectable HTML fragments
     onboarding/
