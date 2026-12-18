@@ -19,9 +19,10 @@ format is in `../deck-visuals/references/brand-pack.md`. Read both first. Do not
 ## Steps
 
 1. Read the argument.
-   - A **Notion page URL**: fetch it with `notion-fetch`. It is a brand pack. Follow "A pack on a Notion page" in
-     `brand-pack.md`: take the profile from its JSON block, the sheet from its text, and read the attached files
-     with `notion-get-file-content`.
+   - A **Notion page URL**: fetch it with `notion-fetch`. It is a brand pack, written for people in any shape.
+     Follow "A pack on a Notion page" in `brand-pack.md`: read the rules and the sheet by meaning, turn the limits
+     into profile keys yourself, and read the attached files with `notion-get-file-content`. Never ask the user to
+     save, convert or paste anything. Ask only when a rule is unclear.
    - A **folder path**: read `profile.json`, `brand-sheet.md`, and the template if there is one.
    - A **website URL**: no pack exists. Follow the intake: read the real page, not the internal app, and write the
      sheet with a source for each line.

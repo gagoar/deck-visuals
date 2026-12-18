@@ -38,10 +38,17 @@ none fits, and then lints it.
 ## A pack on a Notion page
 
 A team can keep its pack on one Notion page that the plugin reads through the Notion connector. This is the
-recommended home: it is shared, versioned by Notion, and needs no repo access. Use these exact headings, so the
-agent can find each part:
+recommended home: it is shared, versioned by Notion, and needs no repo access.
 
-- `## Profile`: one code block, language `json`, holding the whole `profile.json`. Nothing else under it.
+**The page is for people.** Nobody saves, converts or pastes anything. A person gives the page URL to Claude; the
+agent reads the page, in whatever shape the team wrote it, and shapes it into what the tools need. The headings and
+file names below are a suggested layout, not a format. The agent must find each part by meaning, and ask the user
+when a rule is unclear.
+
+Suggested layout:
+
+- `## Limits for every slide`: plain bullets (typeface, smallest text, words per slide, shadows, pills, boxes,
+  patterns, caps, table twins). A JSON block is allowed but not needed.
 - `## Brand sheet`: the sheet as plain text, one line per decision, each with its source.
 - `## Template`: the slide shell as an attached file `template.html`. It holds the stage, the type and color
   variables, the chrome and the script, and placeholders, never content: `{{TITLE}}`, `{{SUMMARY}}`,
@@ -54,12 +61,13 @@ agent can find each part:
 
 How the agent reads it (the lint script cannot call Notion, so the agent does):
 
-1. `notion-fetch` the page. Take the JSON code block under `## Profile` and write it to a temporary file.
+1. `notion-fetch` the page. Turn the limits into profile keys itself, and pass them inline:
+   `lint_deck.py <deck> --profile '{"fonts":["Manrope"],...}'`. No temporary file, no step for the user.
 2. Read the brand sheet from the page text.
 3. Read each attached file with `notion-get-file-content` (files up to 5 MiB), or get a link with
    `notion-get-file-download-urls`. Fill the template: `font-faces.css` into `{{FONT_FACES}}`, the archetype slides into
    `{{SLIDES}}`, and the base64 logo into `{{LOGO}}`.
-4. Run `lint_deck.py --profile <temp file>` (and `--reference` for the live page).
+4. Run `lint_deck.py --profile '<json>'` (and `--reference` for the live page).
 
 The page must be readable by the Notion connection of whoever runs the plugin: share it with the team.
 If a fetch fails, the agent says so and stops. It never guesses the brand.

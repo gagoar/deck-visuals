@@ -322,7 +322,7 @@ def plain_line(number, message):
 def main():
     parser = argparse.ArgumentParser(description="Mechanical look check for an HTML deck.")
     parser.add_argument("deck")
-    parser.add_argument("--profile")
+    parser.add_argument("--profile", help="A profile JSON file, or the JSON itself. An agent that read the brand passes it inline.")
     parser.add_argument("--sizes", default="1920x1080,1366x768")
     parser.add_argument("--slide-selector", default=".slide")
     parser.add_argument("--stage-selector", default="#stage,.stage")
@@ -346,7 +346,8 @@ def main():
         print(f"derived from the reference: {json.dumps(derived)}")
         profile.update(derived)
     if args.profile:
-        profile.update(json.loads(Path(args.profile).read_text(encoding="utf-8")))
+        raw = args.profile.strip()
+        profile.update(json.loads(raw if raw.startswith("{") else Path(args.profile).read_text(encoding="utf-8")))
     stage_w, stage_h = (int(n) for n in profile["stage"].lower().split("x"))
     sizes = [tuple(int(n) for n in s.lower().split("x")) for s in args.sizes.split(",")]
 

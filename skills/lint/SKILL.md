@@ -7,8 +7,8 @@ description: >
   top of text. With a brand page it also learns what the brand never does and holds the deck to it.
   Trigger when the user says "check how this deck looks", "does this deck match our brand", "lint the deck",
   "is this deck on brand", or runs /deck-visuals:lint. It changes nothing in the deck.
-argument-hint: "<deck.html> [--reference <brand site URL or file>] [--profile <profile.json>]"
-allowed-tools: Read, Bash(python3 *lint_deck.py*)
+argument-hint: "<deck.html> [--brand <Notion page URL or brand pack>] [--reference <brand site URL or file>]"
+allowed-tools: Read, mcp__notion__notion-fetch, Bash(python3 *lint_deck.py*)
 ---
 
 # /deck-visuals:lint
@@ -19,13 +19,14 @@ The rules are in `../deck-visuals/references/review-gate.md`. Read that file fir
 ## Steps
 
 1. Get the deck path from the argument. If there is none, ask for it. Never change the deck.
-2. Get the brand source, in this order: a `--profile` the user gave; a brand pack (see
-   `../deck-visuals/references/brand-pack.md`: a folder or a Notion page); a `--reference` URL or file the user
-   gave. With none of them, ask once: "Which page shows the brand, for example the company website?"
+2. Get the brand source, in this order: a brand pack the user gave (a Notion page URL or a folder; see
+   `../deck-visuals/references/brand-pack.md`); a `--reference` URL or file. With a Notion page, fetch it, read the
+   limits yourself, and pass them inline as `--profile '<json>'`: the user saves and converts nothing. With none of
+   them, ask once: "Which page shows the brand, for example the company website?"
 3. Run the script. It lives next to this skill at `../deck-visuals/assets/scripts/lint_deck.py`.
 
    ```bash
-   python3 <skill-base>/../deck-visuals/assets/scripts/lint_deck.py <deck.html> --plain [--reference <url>] [--profile <file>]
+   python3 <skill-base>/../deck-visuals/assets/scripts/lint_deck.py <deck.html> --plain [--reference <url>] [--profile '<json from the pack>']
    ```
 
 4. Read the exit code.
