@@ -62,6 +62,7 @@ It has a **deck-level header** and then one row per slide or section.
 |---|---|
 | `visual through-line` | The subject idiom + a one-line motif — e.g. "space → nodes as planets on orbital rings; edges as orbits". Empty = clean house idiom. From question 6; the user-supplied mapping wins over an inferred one. |
 | `palette` | The chosen accent theme id, if the user picked one from shown swatches (see "Never name colors"); default = the house theme. Every theme shares the same validated data palette — only the accent varies. Never a color name. |
+| `brand-sheet` | The sheet from `references/brand-intake.md`: type, color roles, surface treatment, motif, density and voice, each with its source. Every visual reads it. For a real company brand it replaces the house default. |
 
 **Per-slide rows:**
 

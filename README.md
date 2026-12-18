@@ -12,7 +12,7 @@
 deck-visuals is a Claude Code plugin that decides where a visual belongs in an HTML
 deck and which kind, then hands back a ready-to-inject fragment. Inline-SVG concept
 diagrams, charts with a validated palette, icon anchors, and GIFs it checks
-before they ship. It does not render decks.
+before they ship, and checks that a deck looks like your brand. It does not render decks.
 
 ![A slide of four bullet points, then the same slide with the bar chart deck-visuals injects](docs/assets/before-after.png)
 
@@ -47,6 +47,19 @@ See it live: [gallery](https://gagoar.github.io/deck-visuals/gallery.html) ·
    pop-culture profile so the matcher always has options, backed by a meme library
    for when nothing else fits.
 
+## Make it look like your brand
+
+Two commands keep a deck on brand. Neither renders a deck.
+
+- `/deck-visuals:brand <website URL | brand pack | Notion page URL>`: reads how your brand really looks (the
+  website, not the internal app) and writes it down before anything is designed.
+- `/deck-visuals:lint <deck.html> --reference <your website>`: checks a finished deck by numbers and says, slide
+  by slide and in plain words, what to fix. For example: "Slide 2 uses the wrong font. The brand font is Manrope."
+
+Building a new deck for your company or team runs both on its own. A team can keep its brand as a **brand pack**,
+for example one Notion page, so the first render is already on brand. See
+`skills/deck-visuals/references/brand-pack.md`. The check cannot judge taste, so one human look is still needed.
+
 ## Guidance and injection, not rendering
 
 `frontend-slides` renders decks: the HTML shell, the fixed stage, the theme, the
@@ -80,6 +93,8 @@ skills/deck-visuals/
   SKILL.md                    orchestrator: pipeline + trigger phrases
   references/                 decision rules, per-flavor guidance
                               (incl. onboarding.md)
+                              brand-intake.md, brand-pack.md, review-gate.md:
+                              look at the real brand, then lint the deck
   assets/
     brand-palette.md          validated 8-slot categorical palette + ramps
     show-catalog.md           the ~50-title swipe catalog (onboarding)
@@ -93,6 +108,8 @@ skills/deck-visuals/
                               machine on first use, then runs it
       SHA256SUMS              pinned hashes of the released dv-tools binaries
       build.sh                reproducible cross-compile; rewrites SHA256SUMS
+    scripts/                  lint_deck.py: headless-Chrome look check of a deck
+                              against a brand profile (stdlib only), plus its tests
     icons/                    curated Lucide-style icon set
     fragments/                injectable HTML fragments
     onboarding/

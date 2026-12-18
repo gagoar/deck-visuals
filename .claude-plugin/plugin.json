@@ -25,6 +25,8 @@
     "plugin"
   ],
   "skills": [
-    "./skills/deck-visuals"
+    "./skills/deck-visuals",
+    "./skills/lint",
+    "./skills/brand"
   ]
 }
