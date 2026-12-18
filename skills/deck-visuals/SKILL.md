@@ -55,7 +55,7 @@ the refreshed profile. Full flow: `references/onboarding.md`.
 0b. **Brand intake.** Before any copy or visual, run `references/brand-intake.md`. Load a brand
    pack if the user gives one (`references/brand-pack.md`). Otherwise read the real brand surface
    (the website the audience knows, not the internal app), write the brand sheet with a source for
-   each line. Never design from a color list alone. With no pack, there is no profile file to
+   each line (alone: `/deck-visuals:brand`). Never design from a color list alone. With no pack, there is no profile file to
    write by hand: step 7 derives one from the real brand page (`--reference`).
 1. **Copy.** Draft slide text. Run `iceberg` on the prose only, never on the
    finished `.html` file — `iceberg` reads markup as prose and will corrupt SVG or
@@ -91,7 +91,7 @@ the refreshed profile. Full flow: `references/onboarding.md`.
    <brand page URL or file>` (add `--profile` when a pack has one; its keys win). The script measures
    the real page, derives the fonts and bans from it, and checks every slide at two sizes
    (`references/review-gate.md`). Fix every failure and only then show the user. A script judges the
-   look, not the author. Exit code 2 means it could not run: say so, never claim a pass.
+   look, not the author (alone, on any finished deck: `/deck-visuals:lint`). Exit code 2 means it could not run: say so, never claim a pass.
 The skill stops once the visuals are injected and the review gate passes. It does not publish or deliver the deck.
 
 ## Hard rules

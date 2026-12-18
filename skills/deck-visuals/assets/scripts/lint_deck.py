@@ -14,7 +14,7 @@ and again: the wrong font, too much text, too much ornament, text that runs off 
 Usage:
   python3 lint_deck.py <deck.html> [--profile profile.json] [--sizes 1920x1080,1366x768]
                        [--reference <url-or-file>] [--slide-selector .slide]
-                       [--stage-selector "#stage,.stage"] [--chrome <path>]
+                       [--stage-selector "#stage,.stage"] [--chrome <path>] [--plain]
 
 Exit code: 1 if any check fails, 2 on a usage or Chrome error, else 0. Standard library only.
 
@@ -292,6 +292,33 @@ def judge(slide, profile, size_label, first_size):
     return fails
 
 
+PLAIN = {
+    "font": "uses a typeface that is not the brand's, or one that did not load ({d}). Use the brand font and embed its file in the deck.",
+    "words": "has too much text ({d}). Cut it, or move the detail to the speaker notes.",
+    "text size": "has text that is too small to read ({d}). Make it bigger, or remove it.",
+    "shadows": "has too many shadows ({d}). The brand page does not use them. Remove the shadows and use a thin line instead.",
+    "pills": "has too many pill-shaped tags ({d}). Use plain text or a small marker instead.",
+    "boxes": "has too many boxed cards ({d}). Use spacing and thin lines to group things, not boxes.",
+    "pattern": "has a repeating pattern ({d}). The brand page does not use one. Remove it.",
+    "caps": "has all-caps text that is too large ({d}). Use sentence case for headings.",
+    "chart": "has a chart without a table version ({d}). Add the table so every number can be read as text.",
+}
+
+
+def plain_line(number, message):
+    """Turn 'font: Alfarn is not in the profile' into a sentence a non-developer can act on."""
+    head, _, detail = message.partition(": ")
+    if head.startswith("overflow") or head.startswith("overlap"):
+        kind = head.split(" at ")[0]
+        size = head.split(" at ")[1] if " at " in head else ""
+        what = "runs off the page" if kind == "overflow" else "has text on top of other text"
+        return f"Slide {number} {what} on a {size} screen ({detail}). Give that text more room."
+    template = PLAIN.get(head)
+    if not template:
+        return f"Slide {number}: {message}"
+    return f"Slide {number} {template.format(d=detail)}"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Mechanical look check for an HTML deck.")
     parser.add_argument("deck")
@@ -300,6 +327,7 @@ def main():
     parser.add_argument("--slide-selector", default=".slide")
     parser.add_argument("--stage-selector", default="#stage,.stage")
     parser.add_argument("--chrome")
+    parser.add_argument("--plain", action="store_true", help="Print one plain sentence per failure, for people who do not write code.")
     parser.add_argument("--reference", help="URL or file of the real brand page. Its fonts and the ornament it never uses become profile keys.")
     args = parser.parse_args()
 
@@ -345,7 +373,7 @@ def main():
             for number, slide in enumerate(slides, start=1):
                 for message in judge(slide, profile, label, index == 0):
                     failures += 1
-                    print(f"slide {number}: FAIL {message}")
+                    print(plain_line(number, message) if args.plain else f"slide {number}: FAIL {message}")
     if failures:
         print(f"{failures} failure(s)")
         return 1
