@@ -43,10 +43,13 @@ agent can find each part:
 
 - `## Profile`: one code block, language `json`, holding the whole `profile.json`. Nothing else under it.
 - `## Brand sheet`: the sheet as plain text, one line per decision, each with its source.
-- `## Template`: the slide template as an attached file `template.html`. It holds placeholders, never content:
-  `{{TITLE}}`, `{{FONT_FACES}}`, `{{LOGO}}`, `{{SLIDES}}`. Keep it small: put fonts and the logo on the page as files.
-- `## Fonts`: the font files, attached, named by weight (`brand-300.woff2`, `brand-600.woff2`).
-- `## Logo`: the logo file, attached.
+- `## Template`: the slide shell as an attached file `template.html`. It holds the stage, the type and color
+  variables, the chrome and the script, and placeholders, never content: `{{TITLE}}`, `{{SUMMARY}}`,
+  `{{FONT_FACES}}`, `{{SLIDES}}`. Under it, `### Archetypes`: an attached `archetypes.html` with the slide layouts
+  to fill. They use `{{LOGO}}`.
+- `## Fonts`: one attached `font-faces.css` with ready `@font-face` rules (base64). Notion refuses `.woff2`
+  uploads, so ship the rules as CSS. It goes whole into `{{FONT_FACES}}`.
+- `## Logo`: the logo as an attached image. The agent base64-encodes it into `{{LOGO}}`.
 - `## Reference`: screenshots of the real brand surface.
 
 How the agent reads it (the lint script cannot call Notion, so the agent does):
@@ -54,7 +57,8 @@ How the agent reads it (the lint script cannot call Notion, so the agent does):
 1. `notion-fetch` the page. Take the JSON code block under `## Profile` and write it to a temporary file.
 2. Read the brand sheet from the page text.
 3. Read each attached file with `notion-get-file-content` (files up to 5 MiB), or get a link with
-   `notion-get-file-download-urls`. Fill the template: base64-embed the fonts into `{{FONT_FACES}}` and the logo into `{{LOGO}}`.
+   `notion-get-file-download-urls`. Fill the template: `font-faces.css` into `{{FONT_FACES}}`, the archetype slides into
+   `{{SLIDES}}`, and the base64 logo into `{{LOGO}}`.
 4. Run `lint_deck.py --profile <temp file>` (and `--reference` for the live page).
 
 The page must be readable by the Notion connection of whoever runs the plugin: share it with the team.
